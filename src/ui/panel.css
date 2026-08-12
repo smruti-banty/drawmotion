@@ -1,0 +1,205 @@
+/* Drawmotion chrome. Colours come from vars so the light theme only re-points these. */
+:root {
+  --dm-surface: #232329;
+  --dm-sunken: #1b1b1f;
+  --dm-btn: #31303b;
+  --dm-btn-hover: #3c3b48;
+  --dm-text: #e3e3e8;
+  --dm-muted: #a8a8b3;
+  --dm-faint: #8a8a96;
+  --dm-line: #3a3a44;
+  --dm-accent: #5b57d1;
+  --dm-shadow: rgba(0,0,0,.4);
+  --dm-shadow-lg: rgba(0,0,0,.55);
+}
+.dm-light {
+  --dm-surface: #ffffff;
+  --dm-sunken: #f1f1f4;
+  --dm-btn: #ececf1;
+  --dm-btn-hover: #dfdfe6;
+  --dm-text: #1b1b1f;
+  --dm-muted: #55555f;
+  --dm-faint: #74747f;
+  --dm-line: #d5d5dd;
+  --dm-accent: #5b57d1;
+  --dm-shadow: rgba(0,0,0,.14);
+  --dm-shadow-lg: rgba(0,0,0,.2);
+}
+
+.dm-panel {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  z-index: 10; display: flex; flex-direction: column; gap: 8px;
+  max-width: 94vw;
+  background: var(--dm-surface); color: var(--dm-text); padding: 8px 12px; border-radius: 10px;
+  box-shadow: 0 4px 16px var(--dm-shadow); font: 13px/1.4 system-ui, sans-serif;
+}
+/* Two rows: transport on top, mode-specific controls below, so nothing overlaps. */
+.dm-panel-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dm-panel-row:empty { display: none; }
+.dm-panel button, .dm-scenes button, .dm-timeline button, .dm-projects button, .dm-modal button,
+.dm-flow button {
+  background: var(--dm-btn); color: var(--dm-text); border: 0; border-radius: 6px;
+  padding: 6px 10px; cursor: pointer; font: inherit;
+}
+.dm-panel button:hover, .dm-scenes button:hover, .dm-timeline button:hover, .dm-flow button:hover {
+  background: var(--dm-btn-hover);
+}
+.dm-panel button:disabled, .dm-flow button:disabled { opacity: .45; cursor: not-allowed; }
+.dm-panel button.dm-active, .dm-project-row > button.dm-active, .dm-flow button.dm-active {
+  background: var(--dm-accent); color: #fff;
+}
+.dm-panel input[type="number"], .dm-modal input, .dm-scenes input[type="number"],
+.dm-flow input, .dm-flow select {
+  width: 74px; background: var(--dm-sunken); color: var(--dm-text);
+  border: 1px solid var(--dm-line); border-radius: 4px; padding: 3px 5px; font: inherit;
+}
+.dm-panel label, .dm-flow label { display: inline-flex; align-items: center; gap: 4px; color: var(--dm-muted); }
+.dm-scrub { width: 220px; accent-color: var(--dm-accent); }
+.dm-scrub-past { padding: 4px 8px !important; font-size: 11px; }
+.dm-time { color: var(--dm-muted); font-variant-numeric: tabular-nums; min-width: 92px; }
+.dm-row { display: flex; gap: 6px; }
+.dm-sep { width: 1px; align-self: stretch; min-height: 24px; background: var(--dm-line); }
+
+.dm-modal {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  z-index: 30; background: var(--dm-surface); color: var(--dm-text); padding: 18px 22px;
+  border-radius: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 260px;
+  box-shadow: 0 8px 32px var(--dm-shadow-lg); font: 13px/1.4 system-ui, sans-serif;
+}
+.dm-modal h3 { margin: 0 0 4px; font-size: 15px; }
+.dm-modal label { display: flex; justify-content: space-between; gap: 10px; color: var(--dm-muted); }
+.dm-modal progress { width: 100%; }
+.dm-hint { color: var(--dm-faint); font-size: 12px; }
+
+.dm-scenes {
+  position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%);
+  z-index: 10; display: flex; flex-wrap: wrap; gap: 8px; max-width: 92vw;
+  background: var(--dm-surface); color: var(--dm-text); padding: 8px 12px; border-radius: 10px;
+  font: 12px/1.4 system-ui, sans-serif; box-shadow: 0 4px 16px var(--dm-shadow);
+}
+.dm-scene { display: flex; align-items: center; gap: 4px; background: var(--dm-sunken); padding: 4px 6px; border-radius: 6px; }
+.dm-scene.dm-active { outline: 2px solid var(--dm-accent); }
+.dm-scene label { display: inline-flex; align-items: center; gap: 3px; color: var(--dm-faint); }
+.dm-scene input[type="number"] { width: 58px; }
+
+/* Flow beats: one row per beat, with a mini span bar showing when it fires. */
+.dm-flow {
+  position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%);
+  z-index: 10; width: min(94vw, 1020px); max-height: 40vh; overflow-y: auto;
+  background: var(--dm-surface); color: var(--dm-text); padding: 8px 12px; border-radius: 10px;
+  font: 12px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 4px 16px var(--dm-shadow);
+}
+.dm-flow-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dm-flow-title { color: var(--dm-muted); font-weight: 600; }
+/*
+ * Controls in a fixed-width column, the time rail filling the rest. The ruler row uses the
+ * same grid, so the playhead lines up with the span bars below it.
+ */
+.dm-flow-step {
+  display: grid; grid-template-columns: 1fr minmax(120px, 42%) auto;
+  align-items: center; gap: 6px;
+  background: var(--dm-sunken); padding: 4px 6px; border-radius: 6px;
+}
+.dm-flow-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.dm-flow-step select { width: 84px; }
+.dm-flow-step input[type="number"] { width: 66px; }
+.dm-flow-el { width: 96px; color: var(--dm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-flow-jump { padding: 2px 7px !important; }
+.dm-flow-label { width: 78px !important; }
+.dm-flow-ease { width: 82px !important; font-size: 11px; }
+.dm-flow-bar { position: relative; height: 14px; background: var(--dm-surface); border-radius: 3px; }
+.dm-flow-span {
+  position: absolute; top: 2px; height: 10px; border-radius: 5px; opacity: .85;
+  cursor: grab; touch-action: none;
+}
+.dm-flow-span:active { cursor: grabbing; }
+/* A wide invisible hit area on a thin visible grip, so the edge is easy to grab. */
+.dm-flow-resize {
+  position: absolute; right: -5px; top: -3px; width: 12px; height: 16px;
+  cursor: ew-resize; touch-action: none;
+}
+.dm-flow-resize::after {
+  content: ''; position: absolute; right: 4px; top: 3px; width: 3px; height: 10px;
+  background: var(--dm-text); border-radius: 2px; opacity: .5;
+}
+.dm-flow-resize:hover::after { opacity: 1; }
+/* Mirror of the right grip, so a beat can be trimmed from its start too. */
+.dm-flow-resize-start { right: auto; left: -5px; }
+.dm-flow-resize-start::after { right: auto; left: 4px; }
+.dm-flow-tracespeed { width: 56px !important; }
+
+/* The ruler shares the beat grid, so its playhead sits directly above the spans. */
+.dm-flow-ruler-row { background: none; padding-top: 0; padding-bottom: 2px; }
+.dm-flow-ruler {
+  position: relative; height: 16px; border-bottom: 1px solid var(--dm-line);
+  cursor: pointer; touch-action: none;
+}
+.dm-flow-tick {
+  position: absolute; bottom: 2px; font-size: 10px; color: var(--dm-faint);
+  transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+}
+.dm-flow-tick::before {
+  content: ''; position: absolute; left: 50%; bottom: -3px; width: 1px; height: 4px;
+  background: var(--dm-line);
+}
+.dm-flow-head {
+  position: absolute; top: 0; bottom: -2px; width: 2px; background: #e0674c;
+  pointer-events: none;
+}
+.dm-flow-grip { cursor: grab; color: var(--dm-faint); user-select: none; letter-spacing: -1px; }
+.dm-flow-step.dm-dragging { outline: 1px dashed var(--dm-accent); opacity: .6; }
+.dm-swatches { display: flex; gap: 3px; }
+.dm-swatch {
+  width: 16px; height: 16px; padding: 0 !important; border-radius: 4px;
+  border: 1px solid var(--dm-line) !important;
+}
+.dm-swatch.dm-active { outline: 2px solid var(--dm-accent); outline-offset: 1px; }
+
+.dm-timeline {
+  position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%);
+  z-index: 10; width: min(92vw, 900px); max-height: 30vh; overflow-y: auto;
+  background: var(--dm-surface); color: var(--dm-text); padding: 8px 12px; border-radius: 10px;
+  font: 12px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 4px 16px var(--dm-shadow);
+}
+.dm-track { display: flex; align-items: center; gap: 6px; }
+.dm-track-name { width: 104px; color: var(--dm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-timeline button { padding: 3px 7px; }
+.dm-keys { position: relative; flex: 1; height: 16px; background: var(--dm-sunken); border-radius: 3px; }
+.dm-keys .dm-key {
+  position: absolute; top: 3px; width: 10px; height: 10px; padding: 0;
+  background: var(--dm-accent); border-radius: 2px; transform: translateX(-5px) rotate(45deg);
+}
+.dm-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #e0674c; }
+
+/*
+ * Excalidraw renders its Library trigger into .layer-ui__wrapper__top-right, and there is
+ * no UIOptions flag to turn it off — hiding it here is the only lever the public API
+ * leaves. That frees the top-right corner for the project name.
+ * ponytail: drop this rule when library shapes become animatable.
+ */
+.layer-ui__wrapper__top-right { display: none !important; }
+
+.dm-projects {
+  position: absolute; top: 12px; right: 12px; z-index: 12;
+  display: flex; gap: 6px; align-items: flex-start; font: 13px/1.4 system-ui, sans-serif;
+}
+.dm-projects > input {
+  background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-line);
+  border-radius: 6px; padding: 5px 8px; font: inherit; width: 150px;
+}
+.dm-projects-list {
+  position: absolute; top: 38px; right: 0; width: 236px; background: var(--dm-surface);
+  border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 4px;
+  box-shadow: 0 8px 24px var(--dm-shadow-lg); max-height: 60vh; overflow-y: auto;
+}
+.dm-projects-list hr { border: 0; border-top: 1px solid var(--dm-line); margin: 4px 0; width: 100%; }
+.dm-project-row { display: flex; gap: 4px; }
+.dm-project-row > button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dm-badge {
+  position: absolute; bottom: 16px; left: 16px; z-index: 11;
+  background: var(--dm-accent); color: #fff; padding: 4px 12px; border-radius: 20px;
+  font: 12px/1.4 system-ui, sans-serif;
+}

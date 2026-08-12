@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawmotion — How the animation works</title>
+<style>
+  :root {
+    --ink: #151a1f;
+    --ink-soft: #4a5560;
+    --ink-faint: #7b8794;
+    --paper: #faf8f5;
+    --card: #ffffff;
+    --sunken: #f2eee8;
+    --line: #e2dcd3;
+    --cyan: #0f8b9e;
+    --violet: #7c4bd0;
+    --amber: #b96f06;
+    --shadow: 0 1px 2px rgba(21, 26, 31, .05), 0 8px 24px -12px rgba(21, 26, 31, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #eceff2;
+      --ink-soft: #a8b3be;
+      --ink-faint: #78848f;
+      --paper: #121619;
+      --card: #1a2025;
+      --sunken: #141a1e;
+      --line: #2a333a;
+      --cyan: #4dd0e1;
+      --violet: #ab7cf7;
+      --amber: #ffa726;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -12px rgba(0, 0, 0, .6);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #eceff2;
+    --ink-soft: #a8b3be;
+    --ink-faint: #78848f;
+    --paper: #121619;
+    --card: #1a2025;
+    --sunken: #141a1e;
+    --line: #2a333a;
+    --cyan: #4dd0e1;
+    --violet: #ab7cf7;
+    --amber: #ffa726;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -12px rgba(0, 0, 0, .6);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* ~65 characters of running text; strips and tables may use the full width. */
+  .wrap { max-width: 39rem; margin: 0 auto; padding: 0 1.5rem 6rem; }
+
+  /* ── type scale ─────────────────────────────────────────── */
+  h1, h2, h3 { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-weight: 600; text-wrap: balance; }
+  h1 { font-size: clamp(2.1rem, 6vw, 3.1rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 .6rem; }
+  h2 { font-size: 1.7rem; line-height: 1.2; letter-spacing: -.01em; margin: 0 0 .35rem; }
+  h3 { font-size: 1.12rem; margin: 0 0 .3rem; }
+  p { margin: 0 0 1rem; }
+  a { color: var(--cyan); }
+  .eyebrow {
+    font-size: .72rem; font-weight: 650; letter-spacing: .13em; text-transform: uppercase;
+    color: var(--ink-faint); margin: 0 0 .7rem;
+  }
+  .lede { font-size: 1.19rem; line-height: 1.55; color: var(--ink-soft); margin-bottom: 0; }
+  .note { color: var(--ink-soft); font-size: .95rem; }
+
+  /* on-screen controls, quoted literally */
+  kbd {
+    font: 600 .87em/1 ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+    background: var(--sunken); border: 1px solid var(--line); border-radius: 5px;
+    padding: .18em .42em; color: var(--ink); white-space: nowrap;
+  }
+
+  header { padding: 4.5rem 0 2.5rem; }
+  section { padding-top: 3.4rem; }
+
+  hr { border: 0; border-top: 1px solid var(--line); margin: 3.4rem 0 0; }
+
+  /* ── the beat strip: a miniature of the app's own timeline ── */
+  .strip {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: .85rem 1rem 1rem; box-shadow: var(--shadow); margin: 1.2rem 0 0;
+    overflow-x: auto;
+  }
+  .strip-label {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+    font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint);
+    margin-bottom: .6rem;
+  }
+  .track { display: grid; gap: .4rem; min-width: 22rem; }
+  .lane { display: grid; grid-template-columns: 5.4rem 1fr; align-items: center; gap: .7rem; }
+  .lane-name {
+    font: .82rem/1.3 ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--ink-soft); text-align: right; white-space: nowrap;
+  }
+  .bar { position: relative; height: 1.5rem; background: var(--sunken); border-radius: 4px; }
+  .span {
+    position: absolute; top: 0; bottom: 0; border-radius: 4px;
+    display: flex; align-items: center; padding: 0 .5rem;
+    font: 600 .72rem/1 system-ui, sans-serif; color: #08141a; white-space: nowrap; overflow: hidden;
+  }
+  .ruler {
+    display: flex; justify-content: space-between; margin-top: .5rem; padding-left: 6.1rem;
+    font: .68rem/1 ui-monospace, Menlo, monospace; color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * A live miniature of the Trace effect: the same marching dashes the app paints, so the
+   * page shows the thing it is describing rather than only naming it.
+   */
+  .pipe {
+    position: relative; height: 1.5rem; display: flex; align-items: center;
+    background: var(--sunken); border-radius: 4px; overflow: hidden;
+  }
+  .pipe::after {
+    content: ''; position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px;
+    background: repeating-linear-gradient(90deg,
+      var(--cyan) 0 10px, transparent 10px 18px);
+    animation: march 900ms linear infinite;
+  }
+  @keyframes march { to { transform: translateX(18px); } }
+  @media (prefers-reduced-motion: reduce) { .pipe::after { animation: none; } }
+
+  /* ── mode cards ─────────────────────────────────────────── */
+  .mode {
+    border-top: 1px solid var(--line); padding-top: 1.6rem; margin-top: 2.2rem;
+  }
+  .mode-head { display: flex; align-items: baseline; gap: .7rem; flex-wrap: wrap; margin-bottom: .5rem; }
+  .pill {
+    font: 650 .74rem/1 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase;
+    padding: .34em .6em; border-radius: 20px; border: 1px solid;
+  }
+  .pill-easy   { color: var(--cyan);   border-color: color-mix(in srgb, var(--cyan) 40%, transparent); }
+  .pill-medium { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 40%, transparent); }
+  .pill-fiddly { color: var(--amber);  border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+  .best { color: var(--ink-soft); font-size: .95rem; margin: 0 0 .2rem; }
+  .best b { color: var(--ink); font-weight: 600; }
+
+  /* ── numbered walkthrough (order is real here) ──────────── */
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 1.4rem 0 0; display: grid; gap: 1.4rem; }
+  ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: 1rem; }
+  ol.steps > li::before {
+    content: counter(s);
+    font: 600 .85rem/1.9 ui-monospace, Menlo, monospace;
+    width: 1.9rem; height: 1.9rem; border-radius: 50%; text-align: center;
+    background: var(--sunken); border: 1px solid var(--line); color: var(--ink-soft);
+  }
+  ol.steps h3 { margin-bottom: .2rem; }
+  ol.steps p { margin-bottom: 0; }
+
+  ul.plain { padding-left: 1.1rem; }
+  ul.plain li { margin-bottom: .5rem; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 1.2rem; font-size: .95rem; }
+  th, td { text-align: left; padding: .6rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .74rem; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); font-weight: 650; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  .scroller { overflow-x: auto; }
+
+  .callout {
+    background: var(--card); border: 1px solid var(--line);
+    border-left: 3px solid var(--amber); border-radius: 0 8px 8px 0;
+    padding: 1rem 1.1rem; margin: 1.6rem 0 0; box-shadow: var(--shadow);
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout strong { color: var(--ink); }
+
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Drawmotion · a plain-language guide</p>
+  <h1>How the animation works</h1>
+  <p class="lede">
+    You draw a diagram the ordinary way — boxes, arrows, labels. Then you tell Drawmotion
+    <em>when</em> each piece should do something. It plays that back, and can save it as a
+    video or GIF. No timeline expertise required.
+  </p>
+</header>
+
+<section>
+  <h2>The one idea behind all of it</h2>
+  <p>
+    Everything rests on a single concept: <strong>a clock</strong>. Your animation has a
+    length — say three seconds — and every instruction you give is pinned to a moment on
+    that clock.
+  </p>
+  <p>
+    The slider at the bottom of the screen is that clock. Drag it and you scrub through
+    time, exactly like a video player. Whatever the canvas looks like at that instant is
+    what a viewer would see.
+  </p>
+  <p>
+    So the whole job is: <em>park the clock at a moment, then say what happens there.</em>
+    That's it. The four modes below are just different amounts of control over the same
+    clock.
+  </p>
+
+  <div class="strip">
+    <div class="strip-label"><span>The clock, with three instructions on it</span><span>3.0s total</span></div>
+    <div class="track">
+      <div class="lane">
+        <span class="lane-name">Box A</span>
+        <div class="bar"><div class="span" style="left:0%; width:22%; background:var(--cyan)">draws in</div></div>
+      </div>
+      <div class="lane">
+        <span class="lane-name">Arrow</span>
+        <div class="bar"><div class="span" style="left:24%; width:40%; background:var(--violet)">packet travels</div></div>
+      </div>
+      <div class="lane">
+        <span class="lane-name">Box B</span>
+        <div class="bar"><div class="span" style="left:66%; width:20%; background:var(--amber)">glows</div></div>
+      </div>
+    </div>
+    <div class="ruler"><span>0s</span><span>1s</span><span>2s</span><span>3s</span></div>
+  </div>
+  <p class="note" style="margin-top:.8rem">
+    Read it left to right: box A appears, then something travels along the arrow, then box B
+    lights up. Three instructions, one after another — that's a finished animation.
+  </p>
+</section>
+
+<hr>
+
+<section>
+  <h2>Start here: your first animation</h2>
+  <p>
+    This takes about two minutes and uses <strong>Flow</strong> mode, which is the one most
+    people want. Follow it once and the rest of the app will make sense.
+  </p>
+
+  <ol class="steps">
+    <li>
+      <div>
+        <h3>Draw two boxes and an arrow between them</h3>
+        <p>
+          Use the toolbar at the top — rectangle, then arrow. Draw the arrow so it starts on
+          one box and ends on the other. Add text if you like.
+        </p>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>Click <kbd>Flow</kbd> in the bar at the bottom</h3>
+        <p>
+          A new strip appears above the bar. This is where you'll add instructions. It's
+          empty for now.
+        </p>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>Click the arrow on the canvas to select it</h3>
+        <p>
+          The <kbd>+ Packet</kbd> button in the strip lights up. Buttons stay greyed out
+          until something is selected — that's the app telling you it needs to know
+          <em>what</em> to animate.
+        </p>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>Click <kbd>+ Packet</kbd></h3>
+        <p>
+          A row appears describing your new instruction: a little labelled pill will travel
+          along that arrow. Type over the word <kbd>Request</kbd> to relabel it — try
+          <em>"Order placed"</em>.
+        </p>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>Click <kbd>▶</kbd> to watch it</h3>
+        <p>
+          The pill rides the arrow from start to end. If nothing seems to happen, drag the
+          slider back to the far left and press play again — you may have been parked at the
+          end already.
+        </p>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>Save it</h3>
+        <p>
+          Click <kbd>Export</kbd>, then <kbd>GIF</kbd> or <kbd>MP4</kbd>. The file lands in
+          your downloads. That's a shareable animated diagram.
+        </p>
+      </div>
+    </li>
+  </ol>
+
+  <div class="callout">
+    <p>
+      <strong>If a button is greyed out</strong>, nothing is selected on the canvas. Click
+      the shape or arrow you want to animate first. This is the single most common
+      sticking point.
+    </p>
+  </div>
+</section>
+
+<hr>
+
+<section>
+  <h2>The four modes</h2>
+  <p>
+    All four write to the same clock; they differ in how much you have to spell out. Pick
+    by what you're making, not by which sounds most capable.
+  </p>
+
+  <div class="mode">
+    <div class="mode-head">
+      <h3>Draw-in</h3>
+      <span class="pill pill-easy">no setup</span>
+    </div>
+    <p class="best"><b>Best for:</b> "make my diagram appear, piece by piece."</p>
+    <p>
+      Every shape draws itself in, one after another, like an invisible hand sketching the
+      page. You set two numbers and you're done: <em>Speed</em> is how long each shape takes,
+      <em>Stagger</em> is the gap between them. A negative stagger makes them overlap.
+    </p>
+    <p class="note">There is nothing to select and no instructions to add. Switch to it and press play.</p>
+    <div class="strip">
+      <div class="strip-label"><span>Four shapes, staggered automatically</span><span>Speed 600 · Stagger 120</span></div>
+      <div class="track">
+        <div class="lane"><span class="lane-name">shape 1</span><div class="bar"><div class="span" style="left:0%;width:30%;background:var(--cyan)"></div></div></div>
+        <div class="lane"><span class="lane-name">shape 2</span><div class="bar"><div class="span" style="left:12%;width:30%;background:var(--cyan)"></div></div></div>
+        <div class="lane"><span class="lane-name">shape 3</span><div class="bar"><div class="span" style="left:24%;width:30%;background:var(--cyan)"></div></div></div>
+        <div class="lane"><span class="lane-name">shape 4</span><div class="bar"><div class="span" style="left:36%;width:30%;background:var(--cyan)"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mode">
+    <div class="mode-head">
+      <h3>Flow</h3>
+      <span class="pill pill-easy">recommended</span>
+    </div>
+    <p class="best"><b>Best for:</b> architecture and process diagrams — showing data, requests or steps moving through a system.</p>
+    <p>
+      You build the animation out of <strong>beats</strong>. A beat is one instruction: this
+      element, this effect, starting at this moment, lasting this long. Add as many as you
+      like. There are six kinds:
+    </p>
+    <div class="scroller">
+      <table>
+        <thead><tr><th>Beat</th><th>What you see</th><th>Use it for</th></tr></thead>
+        <tbody>
+          <tr><td>Packet</td><td>A labelled pill travels along an arrow, with a comet trail behind it</td><td>A request, a message, a shipment moving between two things</td></tr>
+          <tr><td>Trace</td><td>Dashes march along the element itself, like water through a pipe</td><td>A live connection, a continuous stream, a route being followed</td></tr>
+          <tr><td>Draw</td><td>The element is hidden, then draws itself in at its moment</td><td>Introducing a part of the diagram partway through</td></tr>
+          <tr><td>Glow</td><td>The element pulses with a coloured halo, then settles</td><td>"This is the bit doing the work right now"</td></tr>
+          <tr><td>Pop</td><td>The element swells slightly and settles back</td><td>A small nudge of emphasis</td></tr>
+          <tr><td>Focus</td><td>Everything <em>else</em> fades back, leaving this element bright</td><td>Talking through one part while the rest waits its turn</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:1.1rem">
+      <strong>Packet or Trace?</strong> A packet is one thing making one trip — you watch it
+      leave and arrive. A trace is the pipe itself running, with no beginning or end to follow.
+      Use a packet for "the order goes to the warehouse", a trace for "these two are talking".
+    </p>
+    <div class="strip">
+      <div class="strip-label"><span>Trace — the dashes keep marching</span><span>this is live</span></div>
+      <div class="track">
+        <div class="lane"><span class="lane-name">arrow</span><div class="pipe"></div></div>
+      </div>
+    </div>
+    <p style="margin-top:1.1rem">Each beat row has a few controls worth knowing:</p>
+    <ul class="plain">
+      <li><kbd>at</kbd> and <kbd>for</kbd> — when it starts and how long it lasts, in milliseconds (1000 = one second).</li>
+      <li><strong>The bar on the right is draggable.</strong> Drag its middle to slide the beat
+        earlier or later; drag its right edge to make it longer or shorter. It snaps to tidy
+        numbers and to the edges of neighbouring beats, so things line up without fiddling.
+        The <kbd>at</kbd> and <kbd>for</kbd> boxes do the same job when you want an exact number.</li>
+      <li><kbd>⠿</kbd> — drag a row up or down to change the order of the beats.</li>
+      <li><kbd>▸</kbd> — jumps the clock to that beat, so you can see just that moment.</li>
+      <li><kbd>⇄</kbd> — sends a packet, or the marching dashes, the other way along the arrow.</li>
+      <li><kbd>→|</kbd> — on a Trace or Focus, holds it all the way to the end instead of stopping.</li>
+      <li><kbd>×</kbd> — repeats it, for a steady stream rather than a single pill.</li>
+      <li>The dropdown next to it is <strong>easing</strong> — how the motion speeds up and slows
+        down. <em>easeInOut</em> starts gently and lands gently, which suits almost everything.
+        <em>linear</em> moves at one flat speed, which reads as mechanical: right for a conveyor,
+        wrong for a person.</li>
+      <li>The coloured squares set the beat's colour.</li>
+      <li><kbd>⇥ Chain</kbd> — reflows every beat back-to-back, top to bottom, with no gaps.
+        Reorder the rows with <kbd>⠿</kbd>, then Chain, and the whole sequence re-times itself.</li>
+    </ul>
+    <p style="margin-top:1.1rem">
+      Above the rows is a <strong>ruler</strong> marked in seconds, with a red line showing
+      where the clock is. Click or drag anywhere along it to move through the animation — it is
+      the same clock as the slider at the bottom, just close to the beats you're editing.
+    </p>
+    <div class="strip">
+      <div class="strip-label"><span>A request, a lookup, a response</span><span>⇄ on the last beat</span></div>
+      <div class="track">
+        <div class="lane"><span class="lane-name">arrow in</span><div class="bar"><div class="span" style="left:0%;width:34%;background:var(--cyan)">Request</div></div></div>
+        <div class="lane"><span class="lane-name">database</span><div class="bar"><div class="span" style="left:34%;width:22%;background:var(--amber)">glow</div></div></div>
+        <div class="lane"><span class="lane-name">arrow back</span><div class="bar"><div class="span" style="left:56%;width:34%;background:var(--violet)">Response ⇄</div></div></div>
+      </div>
+      <div class="ruler"><span>0s</span><span>1s</span><span>2s</span><span>3s</span></div>
+    </div>
+  </div>
+
+  <div class="mode">
+    <div class="mode-head">
+      <h3>Scenes</h3>
+      <span class="pill pill-medium">some setup</span>
+    </div>
+    <p class="best"><b>Best for:</b> before-and-after, rearranging a layout, walking through states.</p>
+    <p>
+      Instead of describing effects, you take <strong>snapshots</strong>. Draw your diagram,
+      click <kbd>+ Capture scene</kbd>. Now move things around, resize, add or delete
+      shapes — and capture again. Drawmotion works out the difference and glides between the
+      two: shapes that exist in both slide and resize smoothly, new ones draw in, removed
+      ones fade out.
+    </p>
+    <p>
+      Per scene, <kbd>t</kbd> is how long the glide into it takes and <kbd>hold</kbd> is how
+      long it sits still afterwards. <kbd>⟳</kbd> overwrites a scene with whatever's on the
+      canvas now, and the numbered button loads a scene back so you can keep editing it.
+    </p>
+    <p class="note">Think stop-motion, not keyframes. You pose the canvas; the app fills in the movement.</p>
+  </div>
+
+  <div class="mode">
+    <div class="mode-head">
+      <h3>Timeline</h3>
+      <span class="pill pill-fiddly">most control</span>
+    </div>
+    <p class="best"><b>Best for:</b> when you want one specific shape to move exactly how you say.</p>
+    <p>
+      This is the traditional animator's tool. Select a shape, park the clock, then click a
+      property — <kbd>x</kbd>, <kbd>y</kbd>, <kbd>scale</kbd>, <kbd>angle</kbd> or
+      <kbd>opacity</kbd> — to pin its current value at that moment. That pin is a
+      <em>keyframe</em>. Pin the same property at a later moment with a different value and
+      the shape travels between them.
+    </p>
+    <p>
+      The dots on each row are your keyframes; click one to jump to it. If you've already
+      built something in Scenes, <kbd>Import scenes</kbd> converts that work into keyframes
+      you can then fine-tune.
+    </p>
+    <p class="note">Most diagrams never need this. Reach for it when Flow or Scenes can't express the motion you have in mind.</p>
+  </div>
+</section>
+
+<hr>
+
+<section>
+  <h2>The rest of the bottom bar</h2>
+  <div class="scroller">
+    <table>
+      <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>▶</kbd> / <kbd>❚❚</kbd></td><td>Play or pause. Playing from the end restarts from the beginning.</td></tr>
+        <tr><td><kbd>○ Preview</kbd></td><td>Shows the animated result over your canvas. Turn it on to check your work; turn it off to keep editing. You can still click shapes while it's on.</td></tr>
+        <tr><td>The slider</td><td>The clock. Drag to any moment. New beats start where you leave it.</td></tr>
+        <tr><td><kbd>⟲ Loop</kbd></td><td>Repeats forever on playback, and makes exported GIFs loop.</td></tr>
+        <tr><td><kbd>☀</kbd> / <kbd>☾</kbd></td><td>Light or dark. Each keeps its own canvas colour, so switching back and forth restores what you picked in each.</td></tr>
+        <tr><td><kbd>Export</kbd></td><td>Save it out — see below.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<hr>
+
+<section>
+  <h2>Saving your work</h2>
+  <p>
+    Your project saves itself as you go, in this browser. Close the tab and come back and
+    it's still there — including the canvas colour and theme. The <kbd>☰</kbd> button at the
+    top right manages projects and can export a <kbd>.json</kbd> backup.
+  </p>
+  <p>To get a file out, click <kbd>Export</kbd> and set a size and frame rate:</p>
+  <div class="scroller">
+    <table>
+      <thead><tr><th>Format</th><th>What you get</th></tr></thead>
+      <tbody>
+        <tr><td>PNG / JPG</td><td>A still image of the single moment the clock is parked at.</td></tr>
+        <tr><td>GIF</td><td>The whole animation as a GIF. Plays anywhere; larger files.</td></tr>
+        <tr><td>MP4</td><td>The whole animation as a video. Smaller and sharper — best for slides and chat.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note" style="margin-top:1rem">
+    GIF and MP4 are rendered frame by frame rather than screen-recorded, so the output looks
+    the same regardless of how fast your machine is. Longer animations take a moment — a
+    progress bar shows the work.
+  </p>
+</section>
+
+<hr>
+
+<section>
+  <h2>When something looks wrong</h2>
+  <ul class="plain">
+    <li><strong>A button won't click.</strong> Select a shape on the canvas first.</li>
+    <li><strong>Play does nothing.</strong> The clock is probably already at the end — drag the slider back to the left.</li>
+    <li><strong>My beat is at the wrong time.</strong> Drag its bar, edit <kbd>at</kbd> directly, or use <kbd>⇥ Chain</kbd> to reflow everything in order.</li>
+    <li><strong>The packet doesn't travel.</strong> Packets follow arrows and lines. On a box there's no path to follow — try Trace, Glow or Pop instead.</li>
+    <li><strong>Reordering rows didn't change anything.</strong> Dragging a row changes the
+      order, not the times — the beats still fire when their <kbd>at</kbd> says. Press
+      <kbd>⇥ Chain</kbd> afterwards to re-time them into the new order.</li>
+    <li><strong>Dragging a bar won't go where I want.</strong> It's snapping to a neighbouring
+      beat's edge. Type the number into <kbd>at</kbd> instead to land anywhere.</li>
+    <li><strong>A Trace only lasts a moment.</strong> Give it a longer <kbd>for</kbd>, or press
+      <kbd>→|</kbd> to hold it until the animation ends.</li>
+    <li><strong>Everything looks faded.</strong> A <em>Focus</em> beat is running and dimming
+      everything it didn't name. Scrub past it, or delete the beat with <kbd>✕</kbd>.</li>
+    <li><strong>An element vanished.</strong> A <em>Draw</em> beat hides its element until its moment arrives. Scrub past that moment to see it.</li>
+    <li><strong>The exported file looks empty.</strong> Check the clock isn't parked at 0 for a PNG — at time zero, a draw-in animation hasn't started yet.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>
