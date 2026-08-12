@@ -1,5 +1,21 @@
 node_modules
 dist
+
+# Windows crash dumps — can contain memory contents
 *.stackdump
 
+# Vercel CLI: holds projectId / orgId
 .vercel
+
+# Secrets — this repo is public. See docs/SECURITY.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+
+# Editor / OS noise
+.DS_Store
+.idea
+*.swp

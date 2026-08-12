@@ -12,6 +12,12 @@ npm install
 npm run dev
 ```
 
+## Contributing / deploying
+
+- [`CLAUDE.md`](CLAUDE.md) — architecture, the single-entry-point rule, Excalidraw gotchas
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — how to push and deploy, and the two settings that must not change
+- [`docs/SECURITY.md`](docs/SECURITY.md) — what must never be committed to this public repo
+
 ## Test
 
 ```bash
