@@ -71,6 +71,25 @@
 .dm-modal progress { width: 100%; }
 .dm-hint { color: var(--dm-faint); font-size: 12px; }
 
+/*
+ * Spinner in the clicked export button. A disabled button only dims, which does not read as
+ * "working" — this does. Sized in em so it matches the button text it replaces.
+ */
+.dm-spinner {
+  display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: dm-spin .6s linear infinite;
+}
+@keyframes dm-spin { to { transform: rotate(360deg); } }
+/* A ring that cannot spin conveys nothing, so show a pulsing dot instead of a fake spinner. */
+@media (prefers-reduced-motion: reduce) {
+  .dm-spinner {
+    animation: dm-pulse 1.2s ease-in-out infinite;
+    border-right-color: currentColor; background: currentColor;
+  }
+}
+@keyframes dm-pulse { 50% { opacity: .3; } }
+
 .dm-scenes {
   position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%);
   z-index: 10; display: flex; flex-wrap: wrap; gap: 8px; max-width: 92vw;

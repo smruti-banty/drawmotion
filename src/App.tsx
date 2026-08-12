@@ -40,7 +40,8 @@ export default function App() {
   const [playing, setPlaying] = useState(false)
   const [timeMs, setTimeMs] = useState(0)
   const [exportOpen, setExportOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
+  /** Which format is exporting, or null when idle. Gates re-entry and drives the spinner. */
+  const [running, setRunning] = useState<ExportFormat | null>(null)
   const [progress, setProgress] = useState(0)
   const [activeScene, setActiveScene] = useState<string | null>(null)
   const [revision, setRevision] = useState(0)
@@ -263,7 +264,9 @@ export default function App() {
       alert('Nothing to export yet — draw something first.')
       return
     }
-    setBusy(true)
+    // A second click while one export runs would race two renders over the same canvas.
+    if (running) return
+    setRunning(format)
     setProgress(0)
     setPlaying(false)
     try {
@@ -284,9 +287,12 @@ export default function App() {
       }
     } catch (err) {
       console.error(err)
+      // Re-enable before alerting: alert() blocks, so alerting first leaves the UI stuck busy.
+      setRunning(null)
       alert(`Export failed: ${err instanceof Error ? err.message : String(err)}`)
+      return
     } finally {
-      setBusy(false)
+      setRunning(null)
     }
   }
 
@@ -413,7 +419,7 @@ export default function App() {
 
       <ExportMenu
         open={exportOpen}
-        busy={busy}
+        running={running}
         progress={progress}
         onClose={() => setExportOpen(false)}
         onExport={runExport}
